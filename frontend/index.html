@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tatkal Saathi</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; text-align: center; }
+  button { font-size: 1.5rem; padding: 20px 40px; border-radius: 16px; border: 0; background: #0b5fff; color: #fff; }
+  #out { margin-top: 24px; font-size: 1.4rem; min-height: 2em; }
+</style>
+</head>
+<body>
+  <h1>Tatkal Saathi</h1>
+  <button id="mic">🎤 Tap and speak</button>
+  <p id="out"></p>
+<script>
+  const out = document.getElementById("out");
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    out.textContent = "Please use Google Chrome for voice.";
+  } else {
+    const rec = new SR();
+    rec.lang = "en-IN";
+    rec.onresult = (e) => {
+  const text = e.results[0][0].transcript;
+  out.textContent = text;
+  const u = new SpeechSynthesisUtterance("I heard: " + text);
+  u.lang = "en-IN";
+  speechSynthesis.speak(u);
+};
+    rec.onerror = () => { out.textContent = "Could not hear you. Tap and try again."; };
+    document.getElementById("mic").onclick = () => rec.start();
+  }
+</script>
+</body>
+</html>
