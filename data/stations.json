@@ -1,0 +1,12 @@
+[
+  {"code": "MAS", "name": "Chennai Central", "aliases": ["chennai", "madras", "சென்னை"]},
+  {"code": "MDU", "name": "Madurai Junction", "aliases": ["madurai", "madura", "மதுரை"]},
+  {"code": "SBC", "name": "Bengaluru City", "aliases": ["bengaluru", "bangalore", "bangaluru", "bengalore", "பெங்களூரு"]},
+  {"code": "CBE", "name": "Coimbatore Junction", "aliases": ["coimbatore", "kovai", "கோயம்புத்தூர்", "கோவை"]},
+  {"code": "TPJ", "name": "Tiruchirappalli Junction", "aliases": ["tiruchirappalli", "trichy", "tiruchi", "திருச்சி"]},
+  {"code": "NDLS", "name": "New Delhi", "aliases": ["new delhi", "delhi", "டெல்லி"]},
+  {"code": "HYB", "name": "Hyderabad Deccan", "aliases": ["hyderabad", "ஹைதராபாத்"]},
+  {"code": "TVC", "name": "Thiruvananthapuram Central", "aliases": ["thiruvananthapuram", "trivandrum", "tiruvananthapuram"]},
+  {"code": "ERS", "name": "Ernakulam Junction", "aliases": ["ernakulam", "kochi", "cochin"]},
+  {"code": "MYS", "name": "Mysuru Junction", "aliases": ["mysuru", "mysore"]}
+]

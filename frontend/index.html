@@ -5,33 +5,302 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tatkal Saathi</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; text-align: center; }
-  button { font-size: 1.5rem; padding: 20px 40px; border-radius: 16px; border: 0; background: #0b5fff; color: #fff; }
-  #out { margin-top: 24px; font-size: 1.4rem; min-height: 2em; }
+  :root { --blue:#0b5fff; --ink:#111; --muted:#555; --line:#d9dde5; }
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; color: var(--ink); }
+  h1 { text-align: center; margin-bottom: 4px; }
+  .badge { text-align: center; font-size: .85rem; color: var(--muted); margin-bottom: 16px; }
+  #reply { text-align: center; font-size: 1.4rem; font-weight: 600; margin: 12px 0; line-height: 1.4; }
+  #heard { text-align: center; color: var(--muted); font-size: 1.1rem; min-height: 1.4em; }
+  #mic { display: block; margin: 16px auto; font-size: 1.6rem; padding: 22px 44px; border-radius: 18px; border: 0; background: var(--blue); color: #fff; }
+  #choices { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 8px 0; }
+  #choices button, #sendTyped, #restart { font-size: 1.2rem; padding: 12px 20px; border-radius: 12px; border: 2px solid var(--blue); background: #fff; color: var(--blue); }
+  #typed { font-size: 1.1rem; padding: 12px; border-radius: 12px; border: 2px solid var(--line); width: 60%; }
+  .typed-row { text-align: center; margin-top: 12px; }
+  .card { border: 2px solid var(--line); border-radius: 14px; padding: 16px; margin: 16px 0; font-size: 1.15rem; }
+  .card h3 { margin: 0 0 8px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .mock { font-size: .8rem; color: #b45309; font-weight: 700; letter-spacing: .05em; }
+  .pay-btn { width: 100%; margin-top: 12px; font-size: 1.3rem; padding: 16px; border-radius: 12px; border: 0; background: var(--blue); color: #fff; }
+  details { margin-top: 20px; }
+  pre { background: #f3f4f6; padding: 12px; border-radius: 8px; overflow-x: auto; }
+
+  .upi-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .upi-sheet { background: #fff; width: min(92vw, 380px); border-radius: 22px; padding: 28px 24px; text-align: center; }
+  .upi-sheet h2 { margin: 10px 0 4px; }
+  .upi-amount { font-size: 2.4rem; font-weight: 700; margin: 8px 0; }
+  .upi-meta { color: var(--muted); font-size: .95rem; margin: 4px 0; }
+  .upi-cancel { margin-top: 10px; background: none; border: 0; color: var(--muted); font-size: 1.05rem; padding: 10px; }
+  .spinner { width: 56px; height: 56px; border: 6px solid #e5e7eb; border-top-color: var(--blue); border-radius: 50%; margin: 14px auto; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .tick { width: 88px; height: 88px; margin: 8px auto; }
+  .tick circle { stroke: #16a34a; stroke-width: 5; fill: none; stroke-dasharray: 252; stroke-dashoffset: 252; animation: draw .6s ease forwards; }
+  .tick path { stroke: #16a34a; stroke-width: 6; fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 70; stroke-dashoffset: 70; animation: draw .4s .5s ease forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  #profile { margin-top: 20px; }
+  #profile input { font-size: 1.05rem; padding: 10px; border-radius: 10px; border: 2px solid var(--line); margin: 4px 4px 4px 0; }
+  #profile button, #addp { font-size: 1.05rem; padding: 10px 16px; border-radius: 10px; border: 2px solid var(--blue); background: #fff; color: var(--blue); }
 </style>
 </head>
 <body>
   <h1>Tatkal Saathi</h1>
+  <div class="badge">Prototype: train data, booking and payment are MOCK</div>
+  <div id="reply" aria-live="polite"></div>
+  <div id="heard"></div>
   <button id="mic">🎤 Tap and speak</button>
-  <p id="out"></p>
+  <div id="choices"></div>
+  <div id="card"></div>
+  <div class="typed-row">
+    <input id="typed" placeholder="Or type here">
+    <button id="sendTyped">Send</button>
+  </div>
+  <p style="text-align:center"><button id="restart">New booking</button> <button id="addp">Add passenger</button></p>
+  <details id="profile">
+    <summary>Your details (optional)</summary>
+    <p class="upi-meta">Used only to open your demo ticket in WhatsApp. Saved in this browser only, never on our server. No OTP check in this prototype.</p>
+    <input id="pname" placeholder="Your name">
+    <input id="pphone" placeholder="Mobile number (10 digits)" inputmode="numeric">
+    <button id="psave">Save</button>
+    <button id="pdemo">Use demo mode</button>
+    <p id="pstatus" class="upi-meta"></p>
+  </details>
+  <details><summary>Debug: what the app understood</summary><pre id="debug"></pre></details>
 <script>
-  const out = document.getElementById("out");
+  const $ = (id) => document.getElementById(id);
+  let sid = null;
+
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-IN";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  function row(label, value) {
+    const r = el("div", undefined, "row");
+    r.append(el("span", label), el("strong", value));
+    return r;
+  }
+
+  // ---------- your details (saved in this browser only) ----------
+  const PKEY = "ts_profile";
+  function loadProfile() { try { return JSON.parse(localStorage.getItem(PKEY)) || {}; } catch (e) { return {}; } }
+  function saveProfile(p) { try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch (e) {} }
+  function cleanPhone(raw) {
+    const d = (raw || "").replace(/\D/g, "");
+    if (d.length === 10) return "91" + d;
+    if (d.length === 12 && d.startsWith("91")) return d;
+    return "";
+  }
+
+  function whatsappLink(t) {
+    const lines = [
+      "DEMO TICKET (MOCK) - Tatkal Saathi",
+      t.train_name + " (" + t.train_number + ")",
+      (t.source_name || t.source) + " to " + (t.destination_name || t.destination) + ", " + (t.date_text || t.date),
+      "Class " + t.travel_class,
+      ...t.passengers.map(p => p.name + ": coach " + p.coach + ", seat " + p.seat),
+      "PNR: " + t.pnr,
+      "Total: Rs " + t.total_fare,
+      "This is a demo ticket. No real booking was made."
+    ];
+    const pr = loadProfile();
+    const phone = pr.demo ? "" : cleanPhone(pr.phone);
+    return "https://wa.me/" + phone + "?text=" + encodeURIComponent(lines.join("\n"));
+  }
+
+  // ---------- cards ----------
+  function renderCard(d) {
+    const box = $("card");
+    box.replaceChildren();
+    if (d.ticket) {
+      const t = d.ticket;
+      const c = el("div", undefined, "card");
+      c.append(el("div", "DEMO TICKET · MOCK", "mock"), el("h3", t.train_name + " (" + t.train_number + ")"));
+      c.append(
+        row("PNR", t.pnr),
+        row("Route", (t.source_name || t.source) + " → " + (t.destination_name || t.destination)),
+        row("Date", t.date_text || t.date),
+        row("Class", t.travel_class)
+      );
+      t.passengers.forEach(p => c.append(row(p.name, "Coach " + p.coach + ", seat " + p.seat)));
+      c.append(row("Total", "₹" + t.total_fare));
+      const wa = el("a", "Send to WhatsApp", "pay-btn");
+      wa.href = whatsappLink(t);
+      wa.target = "_blank";
+      wa.rel = "noopener";
+      wa.style.cssText = "display:block;text-align:center;text-decoration:none;box-sizing:border-box;background:#16a34a;";
+      c.append(wa);
+      box.append(c);
+      return;
+    }
+    const card = d.card;
+    if (!card) return;
+    if (card.type === "options") {
+      card.trains.forEach((t, i) => {
+        const c = el("div", undefined, "card");
+        c.append(el("h3", (i + 1) + ". " + t.name + " (" + t.number + ")"));
+        c.append(row("Departs", t.departs), row("Seats left", String(t.seats)), row("Fare per person", "₹" + t.fare), row("Crowd", t.crowd));
+        box.append(c);
+      });
+    } else if (card.type === "confirm") {
+      const c = el("div", undefined, "card");
+      c.append(el("h3", "Please confirm"));
+      c.append(row("Train", card.train + " (" + card.number + ")"), row("Route", card["from"] + " → " + card["to"]));
+      c.append(row("Date", card.date), row("Departs", card.departs), row("Class", card["class"]));
+      c.append(row("Passengers", card.passengers.join(", ")));
+   if (card.fare_each != null) c.append(row("Fare per passenger", "₹" + card.fare_each));
+   c.append(row("Total fare", card.total != null ? "₹" + card.total : "Fare unavailable"));
+      box.append(c);
+    } else if (card.type === "pay") {
+      const c = el("div", undefined, "card");
+      c.append(el("div", "MOCK UPI · NO REAL PAYMENT", "mock"), el("h3", "Pay ₹" + card.total));
+      c.append(el("p", "This simulates your own UPI app. Tatkal Saathi never asks for or hears your PIN or OTP."));
+      const b = el("button", "Pay with UPI (MOCK)", "pay-btn");
+      b.onclick = () => startPayment(card.total);
+      c.append(b);
+      box.append(c);
+    }
+  }
+
+  function render(d, speakIt) {
+    $("reply").textContent = d.reply;
+    $("debug").textContent = JSON.stringify(d.understood, null, 2);
+    const ch = $("choices");
+    ch.replaceChildren();
+    (d.choices || []).forEach(label => {
+      const b = el("button", label);
+      b.onclick = () => send(label);
+      ch.append(b);
+    });
+    renderCard(d);
+    if (speakIt) speak(d.speech || d.reply);
+  }
+
+  // ---------- talking to the server ----------
+  async function startSession() {
+    const r = await fetch("/api/session", { method: "POST" });
+    const d = await r.json();
+    sid = d.session_id;
+    $("heard").textContent = "";
+    render(d, false);
+  }
+
+  async function post(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.status === 404) { await startSession(); throw new Error("session expired"); }
+    if (!r.ok) throw new Error("server error");
+    return r.json();
+  }
+
+  async function send(text) {
+    $("heard").textContent = "You said: " + text;
+    try { render(await post("/api/chat", { session_id: sid, text }), true); }
+    catch (e) { $("reply").textContent = "Something went wrong. Please try again."; }
+  }
+
+  // ---------- mock UPI payment ----------
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+  async function startPayment(total) {
+    const ov = el("div", undefined, "upi-overlay");
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    const sheet = el("div", undefined, "upi-sheet");
+    ov.append(sheet);
+    document.body.append(ov);
+    const close = () => ov.remove();
+    const label = () => el("div", "MOCK UPI APP · NO REAL PAYMENT", "mock");
+
+    const approve = el("button", "Approve payment (MOCK)", "pay-btn");
+    const cancel = el("button", "Cancel", "upi-cancel");
+    cancel.onclick = close;
+    sheet.replaceChildren(
+      label(),
+      el("h2", "Tatkal Saathi"),
+      el("div", "tatkalsaathi@mockupi", "upi-meta"),
+      el("div", "₹" + total, "upi-amount"),
+      el("p", "In a real UPI app you would enter your PIN here. Tatkal Saathi never sees it.", "upi-meta"),
+      approve, cancel
+    );
+
+    approve.onclick = async () => {
+      sheet.replaceChildren(label(), el("div", undefined, "spinner"),
+        el("h2", "Processing payment…"), el("div", "Please do not close this screen", "upi-meta"));
+      try {
+        const [data] = await Promise.all([post("/api/pay", { session_id: sid }), sleep(1600)]);
+        if (data.state !== "done") { close(); render(data, true); return; }
+        const ref = String(Math.floor(Math.random() * 1e12)).padStart(12, "0");
+        const tick = el("div");
+        tick.innerHTML = '<svg class="tick" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/><path d="M30 52 L44 66 L72 36"/></svg>';
+        sheet.replaceChildren(
+          label(), tick,
+          el("h2", "Payment successful"),
+          el("div", "₹" + total, "upi-amount"),
+          el("div", "Paid to Tatkal Saathi (MOCK)", "upi-meta"),
+          el("div", "UPI Ref: " + ref, "upi-meta"),
+          el("div", new Date().toLocaleString("en-IN"), "upi-meta")
+        );
+        speak("Payment successful.");
+        await sleep(2400);
+        close();
+        render(data, true);
+      } catch (e) {
+        close();
+        $("reply").textContent = "Payment could not be completed. Please try again.";
+      }
+    };
+  }
+
+  // ---------- voice input ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    out.textContent = "Please use Google Chrome for voice.";
+    $("heard").textContent = "Voice needs Google Chrome. You can type or tap buttons instead.";
   } else {
     const rec = new SR();
     rec.lang = "en-IN";
-    rec.onresult = (e) => {
-  const text = e.results[0][0].transcript;
-  out.textContent = text;
-  const u = new SpeechSynthesisUtterance("I heard: " + text);
-  u.lang = "en-IN";
-  speechSynthesis.speak(u);
-};
-    rec.onerror = () => { out.textContent = "Could not hear you. Tap and try again."; };
-    document.getElementById("mic").onclick = () => rec.start();
+    rec.onresult = (e) => send(e.results[0][0].transcript);
+    rec.onerror = (e) => {
+      const msg = e.error === "not-allowed"
+        ? "The microphone is blocked. Allow it in the browser, or tap a button."
+        : "I could not hear you. Please tap and try again.";
+      $("heard").textContent = msg;
+      speak(msg);
+    };
+    $("mic").onclick = () => { speechSynthesis.cancel(); try { rec.start(); } catch (err) {} };
   }
+
+  // ---------- buttons and details panel ----------
+  $("sendTyped").onclick = () => { const v = $("typed").value.trim(); if (v) { $("typed").value = ""; send(v); } };
+  $("typed").addEventListener("keydown", (e) => { if (e.key === "Enter") $("sendTyped").click(); });
+  $("restart").onclick = startSession;
+  $("addp").onclick = () => send("add passenger");
+
+  function showProfile() {
+    const p = loadProfile();
+    $("pname").value = p.name || "";
+    $("pphone").value = p.demo ? "" : (p.phone || "");
+    $("pstatus").textContent = p.demo ? "Demo mode: nothing is sent to any number."
+      : cleanPhone(p.phone) ? "WhatsApp will open to your saved number." : "";
+  }
+  $("psave").onclick = () => {
+    const raw = $("pphone").value.trim();
+    if (raw && !cleanPhone(raw)) { $("pstatus").textContent = "Please enter a 10-digit mobile number, or leave it empty."; return; }
+    saveProfile({ name: $("pname").value.trim(), phone: raw, demo: false });
+    $("pstatus").textContent = raw ? "Saved in this browser. WhatsApp will open to this number." : "Saved. WhatsApp will let you choose a contact.";
+  };
+  $("pdemo").onclick = () => { saveProfile({ demo: true }); showProfile(); };
+
+  showProfile();
+  startSession();
 </script>
 </body>
 </html>

@@ -1,0 +1,5 @@
+[
+  {"name": "Akilan", "aliases": ["akilan", "akhil"], "age": 30, "gender": "M"},
+  {"name": "Amma", "aliases": ["amma", "mother"], "age": 55, "gender": "F"},
+  {"name": "Appa", "aliases": ["appa", "father"], "age": 60, "gender": "M"}
+]
